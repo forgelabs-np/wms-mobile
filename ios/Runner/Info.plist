@@ -4,6 +4,10 @@
 <dict>
 	<key>CADisableMinimumFrameDurationOnPhone</key>
 	<true/>
+	<key>NSCameraUsageDescription</key>
+	<string>WMS uses the camera to take photos when reporting waste.</string>
+	<key>NSLocationWhenInUseUsageDescription</key>
+	<string>WMS uses your location to show nearby pickups and attach your address to waste reports.</string>
 	<key>CFBundleDevelopmentRegion</key>
 	<string>$(DEVELOPMENT_LANGUAGE)</string>
 	<key>CFBundleDisplayName</key>

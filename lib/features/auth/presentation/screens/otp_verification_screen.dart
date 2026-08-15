@@ -4,11 +4,16 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:go_router/go_router.dart';
 
-/// OTP entry screen.
+/// OTP entry screen with 6 separate digit boxes.
+///
+/// The actual input is a hidden [TextField] with
+/// `AutofillHints.oneTimeCode`, so iOS/Android OTP autofill fills the code
+/// directly (also handles paste). Auto-submits when 6 digits are entered.
 ///
 /// MOCK: any 6-digit code succeeds and lands on the home placeholder. To be
-/// wired to the real backend (verify OTP) once the API spec is shared, and
-/// restyled once the design is provided.
+/// wired to the real backend (`repository.verifyOtp`) once the API spec is
+/// shared. For SMS User Consent autofill on older Android versions, add the
+/// `sms_autofill` package later.
 class OtpVerificationScreen extends StatefulWidget {
   const OtpVerificationScreen({super.key, required this.phone});
 
@@ -20,8 +25,10 @@ class OtpVerificationScreen extends StatefulWidget {
 
 class _OtpVerificationScreenState extends State<OtpVerificationScreen> {
   static const _resendCooldown = 30;
+  static const _otpLength = 6;
 
   final _otpController = TextEditingController();
+  final _otpFocusNode = FocusNode();
   Timer? _resendTimer;
   int _secondsLeft = _resendCooldown;
 
@@ -35,6 +42,7 @@ class _OtpVerificationScreenState extends State<OtpVerificationScreen> {
   void dispose() {
     _resendTimer?.cancel();
     _otpController.dispose();
+    _otpFocusNode.dispose();
     super.dispose();
   }
 
@@ -54,15 +62,23 @@ class _OtpVerificationScreenState extends State<OtpVerificationScreen> {
   }
 
   void _onOtpChanged(String value) {
-    if (value.length == 6) {
-      // MOCK verification — replace with repository.verifyOtp(phone, value).
-      context.go('/home');
+    setState(() {});
+    if (value.length == _otpLength) {
+      _verifyOtp(value);
     }
+  }
+
+  void _verifyOtp(String code) {
+    // MOCK verification — replace with repository.verifyOtp(phone, code)
+    // once the API spec is shared. Lands on the permission opening screen
+    // first, then home.
+    context.go('/permissions');
   }
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final entered = _otpController.text;
     return Scaffold(
       appBar: AppBar(),
       body: SafeArea(
@@ -102,22 +118,46 @@ class _OtpVerificationScreenState extends State<OtpVerificationScreen> {
                 ),
               ),
               const SizedBox(height: 40),
-              TextField(
-                controller: _otpController,
-                autofocus: true,
-                keyboardType: TextInputType.number,
-                textAlign: TextAlign.center,
-                inputFormatters: [
-                  FilteringTextInputFormatter.digitsOnly,
-                  LengthLimitingTextInputFormatter(6),
-                ],
-                onChanged: _onOtpChanged,
-                style: theme.textTheme.headlineMedium?.copyWith(
-                  letterSpacing: 12,
-                ),
-                decoration: const InputDecoration(
-                  hintText: '······',
-                  hintStyle: TextStyle(letterSpacing: 12),
+              // Invisible input captures typing, OTP autofill and paste;
+              // the boxes below just render the current value.
+              GestureDetector(
+                onTap: () => _otpFocusNode.requestFocus(),
+                child: Stack(
+                  alignment: Alignment.center,
+                  children: [
+                    Opacity(
+                      opacity: 0,
+                      child: TextField(
+                        controller: _otpController,
+                        focusNode: _otpFocusNode,
+                        autofocus: true,
+                        keyboardType: TextInputType.number,
+                        textInputAction: TextInputAction.done,
+                        autofillHints: const [AutofillHints.oneTimeCode],
+                        inputFormatters: [
+                          FilteringTextInputFormatter.digitsOnly,
+                          LengthLimitingTextInputFormatter(_otpLength),
+                        ],
+                        onChanged: _onOtpChanged,
+                        style: const TextStyle(fontSize: 24),
+                        decoration: const InputDecoration(
+                          border: InputBorder.none,
+                          counterText: '',
+                        ),
+                      ),
+                    ),
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        for (var i = 0; i < _otpLength; i++)
+                          _OtpBox(
+                            digit: i < entered.length ? entered[i] : null,
+                            active: _otpFocusNode.hasFocus &&
+                                i == entered.length,
+                          ),
+                      ],
+                    ),
+                  ],
                 ),
               ),
               const SizedBox(height: 24),
@@ -145,6 +185,41 @@ class _OtpVerificationScreenState extends State<OtpVerificationScreen> {
             ],
           ),
         ),
+      ),
+    );
+  }
+}
+
+class _OtpBox extends StatelessWidget {
+  const _OtpBox({required this.digit, required this.active});
+
+  final String? digit;
+  final bool active;
+
+  @override
+  Widget build(BuildContext context) {
+    return AnimatedContainer(
+      duration: const Duration(milliseconds: 150),
+      width: 48,
+      height: 56,
+      alignment: Alignment.center,
+      decoration: BoxDecoration(
+        color: active
+            ? Theme.of(context).colorScheme.surface
+            : const Color(0xFFE8F5E9),
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(
+          color: active
+              ? const Color(0xFF00664F)
+              : Colors.transparent,
+          width: 2,
+        ),
+      ),
+      child: Text(
+        digit ?? '',
+        style: Theme.of(context).textTheme.headlineMedium?.copyWith(
+              color: const Color(0xFF1B2B26),
+            ),
       ),
     );
   }

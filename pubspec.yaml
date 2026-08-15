@@ -49,6 +49,9 @@ dependencies:
 
   # Value equality for models
   equatable: ^2.0.0
+  # Pinned: 13.x pulls permission_handler_android 14.x, which requires
+  # Android SDK 37 (build fails against SDK 36). 12.0.3 compiles on SDK 35.
+  permission_handler: 12.0.3
 
 dev_dependencies:
   flutter_test:

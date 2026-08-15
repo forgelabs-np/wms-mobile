@@ -3,8 +3,34 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:wms_mobile/app/app.dart';
+import 'package:wms_mobile/core/services/permission_service.dart';
 import 'package:wms_mobile/features/auth/presentation/screens/login_screen.dart';
 import 'package:wms_mobile/features/auth/presentation/screens/register_screen.dart';
+import 'package:wms_mobile/features/permissions/presentation/screens/permission_request_screen.dart';
+
+/// Fake [PermissionService] so widget tests never touch platform channels.
+class _FakePermissionService extends PermissionService {
+  bool camera = false;
+  bool location = false;
+
+  @override
+  Future<bool> isCameraGranted() async => camera;
+
+  @override
+  Future<bool> isLocationGranted() async => location;
+
+  @override
+  Future<bool> requestCamera() async {
+    camera = true;
+    return true;
+  }
+
+  @override
+  Future<bool> requestLocation() async {
+    location = true;
+    return true;
+  }
+}
 
 void main() {
   testWidgets('app boots to the onboarding screen', (tester) async {
@@ -52,5 +78,32 @@ void main() {
     expect(find.text('Municipality'), findsOneWidget);
     expect(find.text('Ward Number'), findsOneWidget);
     expect(find.text('Register'), findsOneWidget);
+  });
+
+  testWidgets('permission screen: Continue stays disabled until both granted',
+      (tester) async {
+    final service = _FakePermissionService();
+    await tester.pumpWidget(
+      MaterialApp(home: PermissionRequestScreen(service: service)),
+    );
+    await tester.pump();
+
+    ElevatedButton continueButton() => tester.widget<ElevatedButton>(
+        find.widgetWithText(ElevatedButton, 'Continue'));
+
+    expect(find.text('Enable Permissions'), findsOneWidget);
+    expect(find.text('Camera'), findsOneWidget);
+    expect(find.text('Location'), findsOneWidget);
+    expect(continueButton().onPressed, isNull);
+
+    // Grant camera only → still disabled.
+    await tester.tap(find.widgetWithText(TextButton, 'Allow').first);
+    await tester.pumpAndSettle();
+    expect(continueButton().onPressed, isNull);
+
+    // Grant location → enabled.
+    await tester.tap(find.widgetWithText(TextButton, 'Allow').last);
+    await tester.pumpAndSettle();
+    expect(continueButton().onPressed, isNotNull);
   });
 }

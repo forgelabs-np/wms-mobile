@@ -42,7 +42,8 @@ class _LoginScreenState extends State<LoginScreen> {
   void _login() {
     if (!_formKey.currentState!.validate()) return;
     // MOCK login — replace with repository.login(phone, password).
-    context.go('/home');
+    // Lands on the permission opening screen first, then home.
+    context.go('/permissions');
   }
 
   @override
