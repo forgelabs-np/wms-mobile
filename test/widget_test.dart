@@ -1,30 +1,56 @@
-// This is a basic Flutter widget test.
-//
-// To perform an interaction with a widget in your test, use the WidgetTester
-// utility in the flutter_test package. For example, you can send tap and scroll
-// gestures. You can also use WidgetTester to find child widgets in the widget
-// tree, read text, and verify that the values of widget properties are correct.
-
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-import 'package:wms_mobile/main.dart';
+import 'package:wms_mobile/app/app.dart';
+import 'package:wms_mobile/features/auth/presentation/screens/login_screen.dart';
+import 'package:wms_mobile/features/auth/presentation/screens/register_screen.dart';
 
 void main() {
-  testWidgets('Counter increments smoke test', (WidgetTester tester) async {
-    // Build our app and trigger a frame.
-    await tester.pumpWidget(const MyApp());
+  testWidgets('app boots to the onboarding screen', (tester) async {
+    await tester.pumpWidget(const ProviderScope(child: WMSApp()));
 
-    // Verify that our counter starts at 0.
-    expect(find.text('0'), findsOneWidget);
-    expect(find.text('1'), findsNothing);
+    expect(find.text('Welcome to'), findsOneWidget);
+    expect(find.text('WMS Software'), findsOneWidget);
+    expect(find.text('Next'), findsOneWidget);
+    expect(find.text('Skip'), findsOneWidget);
+  });
 
-    // Tap the '+' icon and trigger a frame.
-    await tester.tap(find.byIcon(Icons.add));
+  testWidgets('Login is disabled until phone and password are valid',
+      (tester) async {
+    await tester.pumpWidget(const MaterialApp(home: LoginScreen()));
+
+    ElevatedButton loginButton() => tester.widget<ElevatedButton>(
+        find.widgetWithText(ElevatedButton, 'Login'));
+
+    expect(loginButton().onPressed, isNull);
+
+    // Valid phone, no password → still disabled.
+    await tester.enterText(find.byType(TextFormField).at(0), '9814312349');
     await tester.pump();
+    expect(loginButton().onPressed, isNull);
 
-    // Verify that our counter has incremented.
-    expect(find.text('0'), findsNothing);
-    expect(find.text('1'), findsOneWidget);
+    // Password too short → still disabled.
+    await tester.enterText(find.byType(TextFormField).at(1), '123');
+    await tester.pump();
+    expect(loginButton().onPressed, isNull);
+
+    // Valid phone + password → enabled.
+    await tester.enterText(find.byType(TextFormField).at(1), 'secret123');
+    await tester.pump();
+    expect(loginButton().onPressed, isNotNull);
+  });
+
+  testWidgets('register screen renders all auth fields', (tester) async {
+    await tester.pumpWidget(const MaterialApp(home: RegisterScreen()));
+
+    expect(find.text('Sign up'), findsOneWidget);
+    expect(find.text('Full Name'), findsOneWidget);
+    expect(find.text('Email'), findsOneWidget);
+    expect(find.text('Mobile Number'), findsOneWidget);
+    expect(find.text('Password'), findsOneWidget);
+    expect(find.text('Municipality'), findsOneWidget);
+    expect(find.text('Ward Number'), findsOneWidget);
+    expect(find.text('Register'), findsOneWidget);
   });
 }
