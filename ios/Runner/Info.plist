@@ -6,6 +6,13 @@
 	<true/>
 	<key>NSCameraUsageDescription</key>
 	<string>WMS uses the camera to take photos when reporting waste.</string>
+	<!-- Allow http to the local dev backend (docs/auth-endpoints). Remove once
+	     the backend is served over https. -->
+	<key>NSAppTransportSecurity</key>
+	<dict>
+		<key>NSAllowsLocalNetworking</key>
+		<true/>
+	</dict>
 	<key>NSLocationWhenInUseUsageDescription</key>
 	<string>WMS uses your location to show nearby pickups and attach your address to waste reports.</string>
 	<key>CFBundleDevelopmentRegion</key>

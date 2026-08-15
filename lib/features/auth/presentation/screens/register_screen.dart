@@ -1,22 +1,24 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../../../app/config/theme.dart';
+import '../../../../core/errors/failures.dart';
+import '../providers/auth_provider.dart';
 
 /// Register screen — restyled to match the signup design
 /// (design/onboarding/signup.png) while keeping the WMS fields
 /// (fullName, email, phoneNumber, password, municipalityId, wardId).
 ///
-/// MOCK: municipality/ward lists are hardcoded samples and submit just
-/// navigates to the OTP screen. To be wired to the real endpoints
-/// (fetch municipalities/wards, POST register → verification token) once the
-/// API spec is shared.
-class RegisterScreen extends StatefulWidget {
+/// Submits to POST /api/v1/auth/register; on success the backend sends an OTP
+/// and the screen hands off to the OTP verification screen. Municipality/ward
+/// lists are hardcoded samples until a list endpoint is provided.
+class RegisterScreen extends ConsumerStatefulWidget {
   const RegisterScreen({super.key});
 
   @override
-  State<RegisterScreen> createState() => _RegisterScreenState();
+  ConsumerState<RegisterScreen> createState() => _RegisterScreenState();
 }
 
 class _Municipality {
@@ -28,12 +30,109 @@ class _Municipality {
 }
 
 const _municipalities = <_Municipality>[
-  _Municipality(1, 'Kathmandu Metropolitan City', [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32]),
-  _Municipality(2, 'Lalitpur Metropolitan City', [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29]),
-  _Municipality(3, 'Pokhara Metropolitan City', [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33]),
+  _Municipality(1, 'Kathmandu Metropolitan City', [
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9,
+    10,
+    11,
+    12,
+    13,
+    14,
+    15,
+    16,
+    17,
+    18,
+    19,
+    20,
+    21,
+    22,
+    23,
+    24,
+    25,
+    26,
+    27,
+    28,
+    29,
+    30,
+    31,
+    32,
+  ]),
+  _Municipality(2, 'Lalitpur Metropolitan City', [
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9,
+    10,
+    11,
+    12,
+    13,
+    14,
+    15,
+    16,
+    17,
+    18,
+    19,
+    20,
+    21,
+    22,
+    23,
+    24,
+    25,
+    26,
+    27,
+    28,
+    29,
+  ]),
+  _Municipality(3, 'Pokhara Metropolitan City', [
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9,
+    10,
+    11,
+    12,
+    13,
+    14,
+    15,
+    16,
+    17,
+    18,
+    19,
+    20,
+    21,
+    22,
+    23,
+    24,
+    25,
+    26,
+    27,
+    28,
+    29,
+    30,
+    31,
+    32,
+    33,
+  ]),
 ];
 
-class _RegisterScreenState extends State<RegisterScreen> {
+class _RegisterScreenState extends ConsumerState<RegisterScreen> {
   final _formKey = GlobalKey<FormState>();
   final _fullNameController = TextEditingController();
   final _emailController = TextEditingController();
@@ -41,6 +140,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
   final _passwordController = TextEditingController();
 
   bool _obscurePassword = true;
+  bool _submitting = false;
   _Municipality? _municipality;
   int? _ward;
 
@@ -56,12 +156,30 @@ class _RegisterScreenState extends State<RegisterScreen> {
     super.dispose();
   }
 
-  void _register() {
+  Future<void> _register() async {
     if (!_formKey.currentState!.validate()) return;
-    final phone = _phoneController.text.trim();
-    // MOCK register — real flow: POST register → verification token,
-    // then navigate to OTP with phone for verify.
-    context.push('/otp?phone=${Uri.encodeQueryComponent(phone)}');
+    setState(() => _submitting = true);
+    final messenger = ScaffoldMessenger.of(context);
+    try {
+      await ref
+          .read(authStateProvider.notifier)
+          .register(
+            fullName: _fullNameController.text.trim(),
+            email: _emailController.text.trim(),
+            phoneNumber: _phoneController.text.trim(),
+            password: _passwordController.text,
+            municipalityId: _municipality!.id,
+            wardId: _ward!,
+          );
+      if (!mounted) return;
+      final phone = _phoneController.text.trim();
+      // Registration sent an OTP — verify it next.
+      context.push('/otp?phone=${Uri.encodeQueryComponent(phone)}');
+    } catch (error) {
+      messenger.showSnackBar(SnackBar(content: Text(failureMessage(error))));
+    } finally {
+      if (mounted) setState(() => _submitting = false);
+    }
   }
 
   @override
@@ -73,6 +191,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
           padding: const EdgeInsets.only(bottom: 32),
           child: Form(
             key: _formKey,
+            autovalidateMode: AutovalidateMode.onUserInteraction,
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
@@ -138,7 +257,11 @@ class _RegisterScreenState extends State<RegisterScreen> {
                       TextFormField(
                         controller: _fullNameController,
                         textCapitalization: TextCapitalization.words,
-                        decoration: const InputDecoration(hintText: 'Rabin Pyakurel'),
+                        onChanged: (_) => _formKey.currentState?.validate(),
+                        autovalidateMode: AutovalidateMode.onUserInteraction,
+                        decoration: const InputDecoration(
+                          hintText: 'Rabin Pyakurel',
+                        ),
                         validator: (v) => (v == null || v.trim().isEmpty)
                             ? 'Enter your full name'
                             : null,
@@ -150,11 +273,16 @@ class _RegisterScreenState extends State<RegisterScreen> {
                         controller: _emailController,
                         keyboardType: TextInputType.emailAddress,
                         autofillHints: const [AutofillHints.email],
-                        decoration: const InputDecoration(hintText: 'you@example.com'),
+                        onChanged: (_) => _formKey.currentState?.validate(),
+                        autovalidateMode: AutovalidateMode.onUserInteraction,
+                        decoration: const InputDecoration(
+                          hintText: 'you@example.com',
+                        ),
                         validator: (v) {
                           final value = v?.trim() ?? '';
                           if (value.isEmpty) return 'Enter your email';
-                          if (!_emailPattern.hasMatch(value)) return 'Enter a valid email';
+                          if (!_emailPattern.hasMatch(value))
+                            return 'Enter a valid email';
                           return null;
                         },
                       ),
@@ -169,6 +297,8 @@ class _RegisterScreenState extends State<RegisterScreen> {
                           FilteringTextInputFormatter.digitsOnly,
                           LengthLimitingTextInputFormatter(10),
                         ],
+                        onChanged: (_) => _formKey.currentState?.validate(),
+                        autovalidateMode: AutovalidateMode.onUserInteraction,
                         decoration: const InputDecoration(
                           hintText: '9814312349',
                           prefixText: '+977  ',
@@ -189,6 +319,8 @@ class _RegisterScreenState extends State<RegisterScreen> {
                         controller: _passwordController,
                         obscureText: _obscurePassword,
                         autofillHints: const [AutofillHints.newPassword],
+                        onChanged: (_) => _formKey.currentState?.validate(),
+                        autovalidateMode: AutovalidateMode.onUserInteraction,
                         decoration: InputDecoration(
                           hintText: 'Create a password',
                           suffixIcon: IconButton(
@@ -199,7 +331,8 @@ class _RegisterScreenState extends State<RegisterScreen> {
                             ),
                             onPressed: () {
                               setState(
-                                  () => _obscurePassword = !_obscurePassword);
+                                () => _obscurePassword = !_obscurePassword,
+                              );
                             },
                           ),
                         ),
@@ -219,8 +352,10 @@ class _RegisterScreenState extends State<RegisterScreen> {
                       DropdownButtonFormField<_Municipality>(
                         initialValue: _municipality,
                         isExpanded: true,
+                        autovalidateMode: AutovalidateMode.onUserInteraction,
                         decoration: const InputDecoration(
-                            hintText: 'Select municipality'),
+                          hintText: 'Select municipality',
+                        ),
                         items: [
                           for (final m in _municipalities)
                             DropdownMenuItem(value: m, child: Text(m.name)),
@@ -230,6 +365,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
                             _municipality = m;
                             _ward = null;
                           });
+                          _formKey.currentState?.validate();
                         },
                         validator: (m) =>
                             m == null ? 'Select your municipality' : null,
@@ -241,22 +377,36 @@ class _RegisterScreenState extends State<RegisterScreen> {
                       DropdownButtonFormField<int>(
                         initialValue: _ward,
                         isExpanded: true,
+                        autovalidateMode: AutovalidateMode.onUserInteraction,
                         decoration: const InputDecoration(
-                            hintText: 'Select ward'),
+                          hintText: 'Select ward',
+                        ),
                         items: [
-                          for (final w in (_municipality?.wards ?? const <int>[]))
+                          for (final w
+                              in (_municipality?.wards ?? const <int>[]))
                             DropdownMenuItem(value: w, child: Text('Ward $w')),
                         ],
                         onChanged: _municipality == null
                             ? null
-                            : (w) => setState(() => _ward = w),
-                        validator: (w) =>
-                            w == null ? 'Select your ward' : null,
+                            : (w) {
+                                setState(() => _ward = w);
+                                _formKey.currentState?.validate();
+                              },
+                        validator: (w) => w == null ? 'Select your ward' : null,
                       ),
                       const SizedBox(height: 28),
                       ElevatedButton(
-                        onPressed: _register,
-                        child: const Text('Register'),
+                        onPressed: _submitting ? null : _register,
+                        child: _submitting
+                            ? const SizedBox(
+                                width: 22,
+                                height: 22,
+                                child: CircularProgressIndicator(
+                                  strokeWidth: 2.5,
+                                  color: Colors.white,
+                                ),
+                              )
+                            : const Text('Register'),
                       ),
                     ],
                   ),

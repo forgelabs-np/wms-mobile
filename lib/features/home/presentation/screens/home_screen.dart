@@ -1,13 +1,15 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
-/// Home dashboard — visual layout follows design/homepage/image.png
-/// (green header with illustration + white body with a card list).
-///
-/// The design was an education template, so the card content is adapted to
-/// WMS actions. Dashboards (reports / schedule / pickups) are wired later —
-/// cards currently show a "coming soon" toast.
-class HomeScreen extends StatelessWidget {
+import '../../../auth/presentation/providers/auth_provider.dart';
+import '../../../auth/presentation/providers/auth_state.dart';
+
+/// Home dashboard — responsive version of design/homepage/image.png:
+/// a green header (greeting + logout) over a full-bleed illustration, then a
+/// search bar and quick-action cards centered in a max-width column so the
+/// layout never overflows or stretches awkwardly on large screens.
+class HomeScreen extends ConsumerWidget {
   const HomeScreen({super.key});
 
   static const _quickActions = [
@@ -17,48 +19,85 @@ class HomeScreen extends StatelessWidget {
   ];
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
+    final authState = ref.watch(authStateProvider);
+    final userName = authState is AuthAuthenticated
+        ? (authState.session.user.fullName?.isNotEmpty ?? false)
+            ? authState.session.user.fullName!
+            : 'Citizen'
+        : 'Citizen';
+
     return Scaffold(
-      body: Column(
-        children: [
-          _buildHeader(context),
-          Expanded(
-            child: ListView(
-              padding: const EdgeInsets.fromLTRB(24, 24, 24, 32),
-              children: [
-                Text(
-                  'Quick Actions',
-                  style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                        color: const Color(0xFF7A8380),
-                      ),
-                ),
-                const SizedBox(height: 14),
-                for (final action in _quickActions) ...[
-                  _ActionCard(
-                    icon: action.icon,
-                    title: action.title,
-                    subtitle: action.subtitle,
-                    onTap: () => ScaffoldMessenger.of(context).showSnackBar(
-                      SnackBar(
-                        content: Text('${action.title} — coming soon'),
-                        behavior: SnackBarBehavior.floating,
+      body: LayoutBuilder(
+        builder: (context, constraints) {
+          final headerHeight =
+              (constraints.maxHeight * 0.30).clamp(200.0, 300.0);
+          final hPad = constraints.maxWidth > 600 ? 32.0 : 20.0;
+          return Column(
+            children: [
+              _buildHeader(context, ref, userName, headerHeight, hPad),
+              Expanded(
+                child: ListView(
+                  padding: EdgeInsets.fromLTRB(hPad, 16, hPad, 32),
+                  children: [
+                    Center(
+                      child: ConstrainedBox(
+                        constraints: const BoxConstraints(maxWidth: 640),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            const _SearchBar(),
+                            const SizedBox(height: 24),
+                            Text(
+                              'Quick Actions',
+                              style: Theme.of(context)
+                                  .textTheme
+                                  .titleMedium
+                                  ?.copyWith(color: const Color(0xFF7A8380)),
+                            ),
+                            const SizedBox(height: 14),
+                            for (final action in _quickActions) ...[
+                              _ActionCard(
+                                icon: action.icon,
+                                title: action.title,
+                                subtitle: action.subtitle,
+                                onTap: () =>
+                                    ScaffoldMessenger.of(context).showSnackBar(
+                                  SnackBar(
+                                    content:
+                                        Text('${action.title} — coming soon'),
+                                    behavior: SnackBarBehavior.floating,
+                                  ),
+                                ),
+                              ),
+                              const SizedBox(height: 14),
+                            ],
+                          ],
+                        ),
                       ),
                     ),
-                  ),
-                  const SizedBox(height: 14),
-                ],
-              ],
-            ),
-          ),
-        ],
+                  ],
+                ),
+              ),
+            ],
+          );
+        },
       ),
     );
   }
 
   /// Green header with the design illustration (design/homepage/image.png).
-  Widget _buildHeader(BuildContext context) {
+  /// Height and padding scale with the screen; the greeting row never
+  /// overflows (name truncates instead).
+  Widget _buildHeader(
+    BuildContext context,
+    WidgetRef ref,
+    String userName,
+    double height,
+    double hPad,
+  ) {
     return Container(
-      height: 300,
+      height: height,
       width: double.infinity,
       clipBehavior: Clip.antiAlias,
       decoration: const BoxDecoration(
@@ -75,51 +114,97 @@ class HomeScreen extends StatelessWidget {
           ),
           // Greeting + actions overlay.
           Padding(
-            padding: const EdgeInsets.fromLTRB(24, 20, 16, 0),
-            child: Column(
+            padding: EdgeInsets.fromLTRB(hPad, 16, hPad - 8, 0),
+            child: Row(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Row(
-                  children: [
-                    const CircleAvatar(
-                      radius: 20,
-                      backgroundColor: Colors.white24,
-                      child: Icon(Icons.person_outline,
-                          color: Colors.white, size: 22),
-                    ),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            'Good morning 👋',
-                            style: Theme.of(context)
-                                .textTheme
-                                .titleMedium
-                                ?.copyWith(color: Colors.white),
-                          ),
-                          Text(
-                            'Rabin',
-                            style: Theme.of(context)
-                                .textTheme
-                                .bodySmall
-                                ?.copyWith(color: Colors.white70),
-                          ),
-                        ],
+                const CircleAvatar(
+                  radius: 20,
+                  backgroundColor: Colors.white24,
+                  child: Icon(Icons.person_outline, color: Colors.white, size: 22),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        'Good morning 👋',
+                        style: Theme.of(context)
+                            .textTheme
+                            .titleMedium
+                            ?.copyWith(color: Colors.white),
                       ),
-                    ),
-                    IconButton(
-                      icon: const Icon(Icons.logout, color: Colors.white),
-                      tooltip: 'Logout',
-                      onPressed: () => context.go('/login'),
-                    ),
-                  ],
+                      Text(
+                        userName,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: Theme.of(context)
+                            .textTheme
+                            .bodySmall
+                            ?.copyWith(color: Colors.white70),
+                      ),
+                    ],
+                  ),
+                ),
+                IconButton(
+                  icon: const Icon(Icons.logout, color: Colors.white),
+                  tooltip: 'Logout',
+                  onPressed: () async {
+                    await ref.read(authStateProvider.notifier).logout();
+                    if (context.mounted) context.go('/login');
+                  },
                 ),
               ],
             ),
           ),
         ],
+      ),
+    );
+  }
+}
+
+/// Search field — fully inset in the content area (nothing floats off
+/// screen). Search isn't wired yet, so submitting shows a placeholder toast.
+class _SearchBar extends StatefulWidget {
+  const _SearchBar();
+
+  @override
+  State<_SearchBar> createState() => _SearchBarState();
+}
+
+class _SearchBarState extends State<_SearchBar> {
+  final _controller = TextEditingController();
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  void _comingSoon() {
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(
+        content: Text('Search coming soon'),
+        behavior: SnackBarBehavior.floating,
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return TextField(
+      controller: _controller,
+      textInputAction: TextInputAction.search,
+      onSubmitted: (_) => _comingSoon(),
+      decoration: InputDecoration(
+        hintText: 'Search services, reports, pickups…',
+        prefixIcon: const Icon(Icons.search),
+        suffixIcon: IconButton(
+          icon: const Icon(Icons.tune),
+          tooltip: 'Filters',
+          onPressed: _comingSoon,
+        ),
       ),
     );
   }

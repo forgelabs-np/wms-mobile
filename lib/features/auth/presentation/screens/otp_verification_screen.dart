@@ -2,7 +2,11 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+
+import '../../../../core/errors/failures.dart';
+import '../providers/auth_provider.dart';
 
 /// OTP entry screen with 6 separate digit boxes.
 ///
@@ -10,20 +14,21 @@ import 'package:go_router/go_router.dart';
 /// `AutofillHints.oneTimeCode`, so iOS/Android OTP autofill fills the code
 /// directly (also handles paste). Auto-submits when 6 digits are entered.
 ///
-/// MOCK: any 6-digit code succeeds and lands on the home placeholder. To be
-/// wired to the real backend (`repository.verifyOtp`) once the API spec is
-/// shared. For SMS User Consent autofill on older Android versions, add the
-/// `sms_autofill` package later.
-class OtpVerificationScreen extends StatefulWidget {
+/// Verifies via POST /api/v1/auth/otp/verify. There is no dedicated resend
+/// endpoint in the API spec, so "Resend OTP" re-submits the pending
+/// registration to trigger a fresh code.
+class OtpVerificationScreen extends ConsumerStatefulWidget {
   const OtpVerificationScreen({super.key, required this.phone});
 
   final String phone;
 
   @override
-  State<OtpVerificationScreen> createState() => _OtpVerificationScreenState();
+  ConsumerState<OtpVerificationScreen> createState() =>
+      _OtpVerificationScreenState();
 }
 
-class _OtpVerificationScreenState extends State<OtpVerificationScreen> {
+class _OtpVerificationScreenState
+    extends ConsumerState<OtpVerificationScreen> {
   static const _resendCooldown = 30;
   static const _otpLength = 6;
 
@@ -31,6 +36,7 @@ class _OtpVerificationScreenState extends State<OtpVerificationScreen> {
   final _otpFocusNode = FocusNode();
   Timer? _resendTimer;
   int _secondsLeft = _resendCooldown;
+  bool _submitting = false;
 
   @override
   void initState() {
@@ -63,16 +69,51 @@ class _OtpVerificationScreenState extends State<OtpVerificationScreen> {
 
   void _onOtpChanged(String value) {
     setState(() {});
-    if (value.length == _otpLength) {
+    if (value.length == _otpLength && !_submitting) {
       _verifyOtp(value);
     }
   }
 
-  void _verifyOtp(String code) {
-    // MOCK verification — replace with repository.verifyOtp(phone, code)
-    // once the API spec is shared. Lands on the permission opening screen
-    // first, then home.
-    context.go('/permissions');
+  Future<void> _verifyOtp(String code) async {
+    setState(() => _submitting = true);
+    final messenger = ScaffoldMessenger.of(context);
+    try {
+      await ref.read(authStateProvider.notifier).verifyOtp(
+            phoneNumber: widget.phone,
+            otp: code,
+          );
+      if (!mounted) return;
+      // Token stored — land on the permission opening screen first, then home.
+      context.go('/permissions');
+    } catch (error) {
+      messenger.showSnackBar(
+        SnackBar(content: Text(failureMessage(error))),
+      );
+      // Clear the digits so the user can retype the code.
+      _otpController.clear();
+      if (mounted) {
+        setState(() {});
+        _otpFocusNode.requestFocus();
+      }
+    } finally {
+      if (mounted) setState(() => _submitting = false);
+    }
+  }
+
+  Future<void> _resendOtp() async {
+    final messenger = ScaffoldMessenger.of(context);
+    try {
+      await ref.read(authStateProvider.notifier).resendOtp();
+      if (!mounted) return;
+      messenger.showSnackBar(
+        const SnackBar(content: Text('OTP resent to your phone.')),
+      );
+      _startResendCountdown();
+    } catch (error) {
+      messenger.showSnackBar(
+        SnackBar(content: Text(failureMessage(error))),
+      );
+    }
   }
 
   @override
@@ -177,7 +218,7 @@ class _OtpVerificationScreenState extends State<OtpVerificationScreen> {
                     )
                   else
                     TextButton(
-                      onPressed: _startResendCountdown, // MOCK resend
+                      onPressed: _submitting ? null : _resendOtp,
                       child: const Text('Resend OTP'),
                     ),
                 ],

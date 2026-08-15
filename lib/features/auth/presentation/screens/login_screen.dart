@@ -1,29 +1,67 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../../../app/config/theme.dart';
+import '../../../../core/errors/failures.dart';
+import '../providers/auth_provider.dart';
 
 /// Login screen — phone number + password on a single page.
 ///
 /// Branding: uses the "WMS" placeholder until the final logo/name assets are
 /// provided (the provided login design shows a different name/logo).
-class LoginScreen extends StatefulWidget {
+class LoginScreen extends ConsumerStatefulWidget {
   const LoginScreen({super.key});
 
   @override
-  State<LoginScreen> createState() => _LoginScreenState();
+  ConsumerState<LoginScreen> createState() => _LoginScreenState();
 }
 
-class _LoginScreenState extends State<LoginScreen> {
+class _LoginScreenState extends ConsumerState<LoginScreen> {
   final _formKey = GlobalKey<FormState>();
   final _phoneController = TextEditingController();
   final _passwordController = TextEditingController();
 
   bool _obscurePassword = true;
   bool _canSubmit = false;
+  bool _submitting = false;
 
   static final _phonePattern = RegExp(r'^[6-9]\d{9}$');
+
+  void _showToast(String message, {required Color backgroundColor}) {
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(
+              backgroundColor == AppTheme.errorColor
+                  ? Icons.error_outline_rounded
+                  : Icons.check_circle_outline_rounded,
+              color: Colors.white,
+              size: 18,
+            ),
+            const SizedBox(width: 8),
+            Expanded(
+              child: Text(
+                message,
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+              ),
+            ),
+          ],
+        ),
+        backgroundColor: backgroundColor,
+        behavior: SnackBarBehavior.floating,
+        duration: const Duration(seconds: 2),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+        margin: const EdgeInsets.all(16),
+        elevation: 4,
+      ),
+    );
+  }
 
   @override
   void dispose() {
@@ -33,17 +71,38 @@ class _LoginScreenState extends State<LoginScreen> {
   }
 
   void _onFieldChanged(String _) {
+    final phoneValid = _phonePattern.hasMatch(_phoneController.text.trim());
+    final passwordValid = _passwordController.text.length >= 6;
+
+    if (_formKey.currentState != null) {
+      _formKey.currentState!.validate();
+    }
+
     setState(() {
-      _canSubmit = _phonePattern.hasMatch(_phoneController.text.trim()) &&
-          _passwordController.text.length >= 6;
+      _canSubmit = phoneValid && passwordValid;
     });
   }
 
-  void _login() {
+  Future<void> _login() async {
     if (!_formKey.currentState!.validate()) return;
-    // MOCK login — replace with repository.login(phone, password).
-    // Lands on the permission opening screen first, then home.
-    context.go('/permissions');
+    setState(() => _submitting = true);
+    final messenger = ScaffoldMessenger.of(context);
+    try {
+      await ref
+          .read(authStateProvider.notifier)
+          .login(
+            phoneNumber: _phoneController.text.trim(),
+            password: _passwordController.text,
+          );
+      if (!mounted) return;
+      _showToast('Login successful', backgroundColor: AppTheme.successColor);
+      // Lands on the permission opening screen first, then home.
+      context.go('/permissions');
+    } catch (error) {
+      _showToast(failureMessage(error), backgroundColor: AppTheme.errorColor);
+    } finally {
+      if (mounted) setState(() => _submitting = false);
+    }
   }
 
   @override
@@ -55,6 +114,7 @@ class _LoginScreenState extends State<LoginScreen> {
           padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 16),
           child: Form(
             key: _formKey,
+            autovalidateMode: AutovalidateMode.onUserInteraction,
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
@@ -94,10 +154,7 @@ class _LoginScreenState extends State<LoginScreen> {
                   ),
                 ),
                 const SizedBox(height: 40),
-                Text(
-                  'Mobile number',
-                  style: theme.textTheme.titleMedium,
-                ),
+                Text('Mobile number', style: theme.textTheme.titleMedium),
                 const SizedBox(height: 10),
                 TextFormField(
                   controller: _phoneController,
@@ -108,6 +165,7 @@ class _LoginScreenState extends State<LoginScreen> {
                     LengthLimitingTextInputFormatter(10),
                   ],
                   onChanged: _onFieldChanged,
+                  autovalidateMode: AutovalidateMode.onUserInteraction,
                   decoration: const InputDecoration(
                     hintText: '9814312349',
                     prefixText: '+977  ',
@@ -123,16 +181,14 @@ class _LoginScreenState extends State<LoginScreen> {
                   },
                 ),
                 const SizedBox(height: 20),
-                Text(
-                  'Password',
-                  style: theme.textTheme.titleMedium,
-                ),
+                Text('Password', style: theme.textTheme.titleMedium),
                 const SizedBox(height: 10),
                 TextFormField(
                   controller: _passwordController,
                   obscureText: _obscurePassword,
                   autofillHints: const [AutofillHints.password],
                   onChanged: _onFieldChanged,
+                  autovalidateMode: AutovalidateMode.onUserInteraction,
                   decoration: InputDecoration(
                     hintText: 'Enter your password',
                     suffixIcon: IconButton(
@@ -150,14 +206,24 @@ class _LoginScreenState extends State<LoginScreen> {
                   validator: (value) {
                     final v = value ?? '';
                     if (v.isEmpty) return 'Enter your password';
-                    if (v.length < 6) return 'Password must be at least 6 characters';
+                    if (v.length < 6)
+                      return 'Password must be at least 6 characters';
                     return null;
                   },
                 ),
                 const SizedBox(height: 28),
                 ElevatedButton(
-                  onPressed: _canSubmit ? _login : null,
-                  child: const Text('Login'),
+                  onPressed: _canSubmit && !_submitting ? _login : null,
+                  child: _submitting
+                      ? const SizedBox(
+                          width: 22,
+                          height: 22,
+                          child: CircularProgressIndicator(
+                            strokeWidth: 2.5,
+                            color: Colors.white,
+                          ),
+                        )
+                      : const Text('Login'),
                 ),
                 const SizedBox(height: 16),
                 Row(

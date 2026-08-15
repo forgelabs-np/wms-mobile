@@ -1,11 +1,13 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:go_router/go_router.dart';
 
 import 'package:wms_mobile/app/app.dart';
 import 'package:wms_mobile/core/services/permission_service.dart';
 import 'package:wms_mobile/features/auth/presentation/screens/login_screen.dart';
 import 'package:wms_mobile/features/auth/presentation/screens/register_screen.dart';
+import 'package:wms_mobile/features/onboarding/presentation/screens/onboarding_screen.dart';
 import 'package:wms_mobile/features/permissions/presentation/screens/permission_request_screen.dart';
 
 /// Fake [PermissionService] so widget tests never touch platform channels.
@@ -44,7 +46,9 @@ void main() {
 
   testWidgets('Login is disabled until phone and password are valid',
       (tester) async {
-    await tester.pumpWidget(const MaterialApp(home: LoginScreen()));
+    await tester.pumpWidget(
+      const ProviderScope(child: MaterialApp(home: LoginScreen())),
+    );
 
     ElevatedButton loginButton() => tester.widget<ElevatedButton>(
         find.widgetWithText(ElevatedButton, 'Login'));
@@ -68,7 +72,9 @@ void main() {
   });
 
   testWidgets('register screen renders all auth fields', (tester) async {
-    await tester.pumpWidget(const MaterialApp(home: RegisterScreen()));
+    await tester.pumpWidget(
+      const ProviderScope(child: MaterialApp(home: RegisterScreen())),
+    );
 
     expect(find.text('Sign up'), findsOneWidget);
     expect(find.text('Full Name'), findsOneWidget);
@@ -78,6 +84,59 @@ void main() {
     expect(find.text('Municipality'), findsOneWidget);
     expect(find.text('Ward Number'), findsOneWidget);
     expect(find.text('Register'), findsOneWidget);
+  });
+
+  testWidgets('onboarding: consistent dots, Next on content slides, CTA on last',
+      (tester) async {
+    final router = GoRouter(
+      initialLocation: '/onboarding',
+      routes: [
+        GoRoute(
+          path: '/onboarding',
+          builder: (_, _) => const OnboardingScreen(),
+        ),
+        GoRoute(
+          path: '/login',
+          builder: (_, _) => const Scaffold(body: Text('login page')),
+        ),
+        GoRoute(
+          path: '/register',
+          builder: (_, _) => const Scaffold(body: Text('register page')),
+        ),
+      ],
+    );
+    await tester.pumpWidget(MaterialApp.router(routerConfig: router));
+    await tester.pump();
+
+    // First slide: title, Next button, Skip, no back control.
+    expect(find.text('Welcome to'), findsOneWidget);
+    expect(find.text('Next'), findsOneWidget);
+    expect(find.text('Skip'), findsOneWidget);
+    expect(find.byIcon(Icons.arrow_back), findsNothing);
+
+    // Next advances through the content slides.
+    for (var i = 0; i < 3; i++) {
+      await tester.tap(find.text('Next'));
+      await tester.pumpAndSettle();
+    }
+
+    // Last slide: CTA buttons replace Next.
+    expect(find.text('Smart. Simple. Sustainable.'), findsOneWidget);
+    expect(find.text('Next'), findsNothing);
+    expect(find.text('Login'), findsOneWidget);
+    expect(find.text('Register'), findsOneWidget);
+
+    // Back returns to the previous slide.
+    await tester.tap(find.byIcon(Icons.arrow_back));
+    await tester.pumpAndSettle();
+    expect(find.text('All Services In'), findsOneWidget);
+
+    // CTA navigates to the register screen.
+    await tester.tap(find.text('Next'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Register'));
+    await tester.pumpAndSettle();
+    expect(find.text('register page'), findsOneWidget);
   });
 
   testWidgets('permission screen: Continue stays disabled until both granted',

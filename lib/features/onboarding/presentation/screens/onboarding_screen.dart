@@ -1,16 +1,15 @@
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 
-/// Onboarding carousel — built from the provided design screens
-/// (design/onboarding/screen1..6.png).
+/// Onboarding — a single fixed frame (illustration area + text area) where
+/// only the slide content cross-fades, so every transition is smooth and
+/// every slide is the same size. The dots + primary action live in a fixed
+/// bottom bar that never moves, and "Skip" floats over the green header.
 ///
-/// The designs came from a template mockup, so the copy was adapted to the
-/// WMS product while keeping the exact visual layout, colors and
-/// illustrations. Swap any string below to change wording.
-///
-/// Responsive: illustration height scales with the screen, every content
-/// area fills the viewport when there's room but scrolls when space is
-/// tight, and text/padding adapt to small and wide screens.
+/// Slides: Welcome → Our Goal → All Services → CTA (Login / Register).
+/// The old "appearance picker" and "registration steps" slides were template
+/// remnants (the picker wasn't wired to theming and the steps duplicated the
+/// actual register screen), so they were dropped to keep the flow coherent.
 class OnboardingScreen extends StatefulWidget {
   const OnboardingScreen({super.key});
 
@@ -18,299 +17,288 @@ class OnboardingScreen extends StatefulWidget {
   State<OnboardingScreen> createState() => _OnboardingScreenState();
 }
 
-class _OnboardingScreenState extends State<OnboardingScreen> {
-  static const _illustrations = [
-    'assets/images/onboarding/illustration_1.png',
-    'assets/images/onboarding/illustration_2.png',
-    'assets/images/onboarding/illustration_3.png',
-    'assets/images/onboarding/illustration_5.png',
-  ];
-
-  final PageController _controller = PageController();
-  int _currentPage = 0;
-  bool _precached = false;
-
-  @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    // Decode every illustration up front so swiping never waits on images.
-    if (!_precached) {
-      _precached = true;
-      for (final asset in _illustrations) {
-        precacheImage(AssetImage(asset), context);
-      }
-    }
-  }
-
-  @override
-  void dispose() {
-    _controller.dispose();
-    super.dispose();
-  }
-
-  void _goToPage(int page) {
-    _controller.animateToPage(
-      page,
-      duration: const Duration(milliseconds: 420),
-      curve: Curves.easeOutCubic,
-    );
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    // Skip is shown over the illustration: white on the green slides
-    // (0 and 2), brand green on the light slide (1).
-    final skipColor = _currentPage == 1 ? _kPrimary : Colors.white;
-
-    return Scaffold(
-      body: SafeArea(
-        child: Stack(
-          children: [
-            PageView(
-              controller: _controller,
-              // Build the next page before it's swiped into view.
-              allowImplicitScrolling: true,
-              onPageChanged: (index) => setState(() => _currentPage = index),
-              children: [
-                _WelcomeSlide(activeDot: _currentPage, onNext: () => _goToPage(1)),
-                _PromiseSlide(activeDot: _currentPage, onNext: () => _goToPage(2)),
-                _ServicesSlide(activeDot: _currentPage, onNext: () => _goToPage(3)),
-                _AppearanceSlide(activeDot: _currentPage, onNext: () => _goToPage(4)),
-                _HeroSlide(activeDot: _currentPage),
-                const _RegistrationStepsSlide(),
-              ],
-            ),
-            // Skip (the designs show it on the first three slides).
-            if (_currentPage < 3)
-              Positioned(
-                top: 8,
-                right: 16,
-                child: TextButton(
-                  onPressed: () => context.go('/login'),
-                  style: TextButton.styleFrom(foregroundColor: skipColor),
-                  child: const Text('Skip'),
-                ),
-              ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-/// Layout metrics derived from the screen size ------------------------------
-class _Metrics {
-  const _Metrics({
-    required this.height,
-    required this.isShort,
-    required this.isWide,
-    required this.hPad,
-    required this.headlineSize,
-  });
-
-  final double height;
-
-  /// Short screen (small phones / landscape) — use compact spacing + fonts.
-  final bool isShort;
-
-  /// Wide screen (tablet) — cap content width for readability.
-  final bool isWide;
-
-  final double hPad;
-  final double headlineSize;
-
-  static _Metrics of(BuildContext context) {
-    final size = MediaQuery.sizeOf(context);
-    final isShort = size.height < 620;
-    final isWide = size.width > 520;
-    return _Metrics(
-      height: size.height,
-      isShort: isShort,
-      isWide: isWide,
-      hPad: isWide ? 48 : 28,
-      headlineSize: isShort ? 24 : 28,
-    );
-  }
-
-  /// Illustration height as a fraction of the screen, clamped to safe bounds.
-  double illustrationHeight(double fraction, {double min = 140, double max = 400}) {
-    return (height * fraction).clamp(min, max);
-  }
-}
-
-/// Shared bits ---------------------------------------------------------------
-
-class _SlideDots extends StatelessWidget {
-  const _SlideDots({required this.active, this.color = _kActiveDot});
-
-  final int active;
-  final Color color;
-
-  @override
-  Widget build(BuildContext context) {
-    return Row(
-      mainAxisAlignment: MainAxisAlignment.center,
-      children: [
-        for (var i = 0; i < 3; i++)
-          AnimatedContainer(
-            duration: const Duration(milliseconds: 250),
-            curve: Curves.easeOut,
-            margin: const EdgeInsets.symmetric(horizontal: 4),
-            width: i == active ? 22 : 8,
-            height: 8,
-            decoration: BoxDecoration(
-              color: i == active ? color : _kInactiveDot,
-              borderRadius: BorderRadius.circular(4),
-            ),
-          ),
-      ],
-    );
-  }
-}
-
-/// Compact pill button matching the designs' small "Next" button.
-class _PillButton extends StatelessWidget {
-  const _PillButton({required this.label, required this.onPressed});
-
-  final String label;
-  final VoidCallback onPressed;
-
-  @override
-  Widget build(BuildContext context) {
-    return ElevatedButton(
-      onPressed: onPressed,
-      style: ElevatedButton.styleFrom(
-        minimumSize: const Size(120, 46),
-        padding: const EdgeInsets.symmetric(horizontal: 32),
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(24),
-        ),
-      ),
-      child: Text(label),
-    );
-  }
-}
-
-/// Fills the viewport with its child when there's room (so [Spacer]s push
-/// content apart) but scrolls when the content doesn't fit. Never overflows.
-class _ScrollableContent extends StatelessWidget {
-  const _ScrollableContent({
-    required this.child,
-    this.hPad = 28,
-    this.isWide = false,
-  });
-
-  final Widget child;
-  final double hPad;
-  final bool isWide;
-
-  @override
-  Widget build(BuildContext context) {
-    const bottomPad = 24.0;
-    return LayoutBuilder(
-      builder: (context, constraints) {
-        return SingleChildScrollView(
-          padding: EdgeInsets.fromLTRB(hPad, 0, hPad, bottomPad),
-          child: Align(
-            alignment: Alignment.topCenter,
-            child: ConstrainedBox(
-              constraints: BoxConstraints(
-                minHeight: constraints.maxHeight - bottomPad,
-                maxWidth: isWide ? 560 : double.infinity,
-              ),
-              child: IntrinsicHeight(child: child),
-            ),
-          ),
-        );
-      },
-    );
-  }
-}
-
-/// Green top section with the design's illustration, white bottom section
-/// with title/body/dots/button (slides 1 & 3 share this layout).
-class _IllustrationSlide extends StatelessWidget {
-  const _IllustrationSlide({
+class _SlideData {
+  const _SlideData({
     required this.asset,
     required this.title,
     required this.subtitle,
     required this.body,
-    required this.activeDot,
-    required this.onNext,
-    this.lightBackground = false,
   });
 
   final String asset;
   final String title;
   final String subtitle;
   final String body;
-  final int activeDot;
-  final VoidCallback onNext;
-  final bool lightBackground;
+}
+
+class _OnboardingScreenState extends State<OnboardingScreen> {
+  static const _slides = <_SlideData>[
+    _SlideData(
+      asset: 'assets/images/onboarding/illustration_1.png',
+      title: 'Welcome to',
+      subtitle: 'WMS Software',
+      body:
+          'A modern waste management system that keeps your city clean and '
+          'green.',
+    ),
+    _SlideData(
+      asset: 'assets/images/onboarding/illustration_2.png',
+      title: 'Our Goal',
+      subtitle: 'A Cleaner Environment',
+      body:
+          'Report waste issues, schedule pickups and track collection — all '
+          'in real time.',
+    ),
+    _SlideData(
+      asset: 'assets/images/onboarding/illustration_3.png',
+      title: 'All Services In',
+      subtitle: 'One Place',
+      body:
+          'Report waste, book doorstep pickups and follow your collection — '
+          'everything in one app.',
+    ),
+    _SlideData(
+      asset: 'assets/images/onboarding/illustration_5.png',
+      title: 'Smart. Simple. Sustainable.',
+      subtitle: '',
+      body:
+          'Report waste, schedule pickups and track collection from one '
+          'place. Keep your city clean with just a few taps.',
+    ),
+  ];
+
+  int _current = 0;
+
+  /// 1 = going forward (content enters from the right), -1 = going back.
+  int _direction = 1;
+  bool _precached = false;
+
+  bool get _isLast => _current == _slides.length - 1;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (_precached) return;
+    _precached = true;
+    for (final slide in _slides) {
+      precacheImage(AssetImage(slide.asset), context);
+    }
+  }
+
+  void _goTo(int index) {
+    if (index < 0 || index >= _slides.length) return;
+    setState(() {
+      _direction = index > _current ? 1 : -1;
+      _current = index;
+    });
+  }
 
   @override
   Widget build(BuildContext context) {
-    final m = _Metrics.of(context);
-    final illustrationHeight = m.illustrationHeight(m.isShort ? 0.36 : 0.44);
-    final textTheme = Theme.of(context).textTheme;
+    return Scaffold(
+      body: SafeArea(
+        child: LayoutBuilder(
+          builder: (context, constraints) {
+            final metrics = _Metrics.from(constraints);
+            final slide = _slides[_current];
+            return Center(
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 560),
+                child: GestureDetector(
+                  behavior: HitTestBehavior.opaque,
+                  onHorizontalDragEnd: (details) {
+                    final velocity = details.primaryVelocity ?? 0;
+                    if (velocity < -250) {
+                      _goTo(_current + 1);
+                    } else if (velocity > 250) {
+                      _goTo(_current - 1);
+                    }
+                  },
+                  child: Stack(
+                    children: [
+                      Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          // Content — same frame every slide; only the content
+                          // cross-fades (no whole-screen movement).
+                          Expanded(
+                            child: Padding(
+                              padding: EdgeInsets.symmetric(
+                                horizontal: metrics.hPad,
+                              ),
+                              child: ClipRect(
+                                child: AnimatedSwitcher(
+                                  duration: const Duration(milliseconds: 360),
+                                  switchInCurve: Curves.easeOutCubic,
+                                  switchOutCurve: Curves.easeInCubic,
+                                  layoutBuilder:
+                                      (currentChild, previousChildren) {
+                                        return Stack(
+                                          alignment: Alignment.topCenter,
+                                          fit: StackFit.expand,
+                                          children: [
+                                            ...previousChildren,
+                                            if (currentChild != null)
+                                              currentChild,
+                                          ],
+                                        );
+                                      },
+                                  transitionBuilder: (child, animation) {
+                                    return FadeTransition(
+                                      opacity: animation,
+                                      child: SlideTransition(
+                                        position: Tween<Offset>(
+                                          begin: Offset(0.15 * _direction, 0),
+                                          end: Offset.zero,
+                                        ).animate(animation),
+                                        child: child,
+                                      ),
+                                    );
+                                  },
+                                  child: _SlideFrame(
+                                    key: ValueKey(_current),
+                                    slide: slide,
+                                    metrics: metrics,
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ),
+                          // Fixed bottom bar — dots + primary action.
+                          _BottomBar(
+                            slideCount: _slides.length,
+                            active: _current,
+                            isLast: _isLast,
+                            canGoBack: _current > 0,
+                            onDotTap: _goTo,
+                            onNext: () => _goTo(_current + 1),
+                            onBack: () => _goTo(_current - 1),
+                          ),
+                        ],
+                      ),
+                      // Skip — sits over the green illustration, always visible.
+                      Positioned(
+                        top: 8,
+                        right: 12,
+                        child: TextButton(
+                          onPressed: () => context.go('/login'),
+                          style: TextButton.styleFrom(
+                            foregroundColor: Colors.white,
+                            backgroundColor: Colors.black.withValues(
+                              alpha: 0.20,
+                            ),
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(20),
+                            ),
+                          ),
+                          child: const Text('Skip'),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            );
+          },
+        ),
+      ),
+    );
+  }
+}
 
+/// Layout metrics derived from the available space.
+class _Metrics {
+  const _Metrics({
+    required this.hPad,
+    required this.illustrationHeight,
+    required this.fontScale,
+  });
+
+  final double hPad;
+  final double illustrationHeight;
+  final double fontScale;
+
+  static _Metrics from(BoxConstraints constraints) {
+    final width = constraints.maxWidth;
+    final height = constraints.maxHeight;
+    final isWide = width > 520;
+    final isShort = height < 640;
+    return _Metrics(
+      hPad: isWide ? 48 : 24,
+      illustrationHeight: (height * 0.42).clamp(150.0, 340.0),
+      fontScale: isShort ? 0.9 : 1.0,
+    );
+  }
+}
+
+/// One slide: same-size illustration area on top, text below (scrolls only
+/// when the screen is too short).
+class _SlideFrame extends StatelessWidget {
+  const _SlideFrame({super.key, required this.slide, required this.metrics});
+
+  final _SlideData slide;
+  final _Metrics metrics;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
     return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        // Illustration area.
-        SizedBox(
-          height: illustrationHeight,
-          width: double.infinity,
-          child: Container(
-            color: lightBackground ? _kLightMint : _kPrimary,
-            child: Image.asset(asset, fit: BoxFit.cover),
+        Container(
+          height: metrics.illustrationHeight,
+          clipBehavior: Clip.antiAlias,
+          decoration: const BoxDecoration(
+            color: _kPrimary,
+            borderRadius: BorderRadius.vertical(bottom: Radius.circular(24)),
+          ),
+          child: Image.asset(
+            slide.asset,
+            fit: BoxFit.cover,
+            alignment: Alignment.topCenter,
           ),
         ),
-        // Text area — fills the viewport, scrolls instead of overflowing.
-        Expanded(
-          child: _ScrollableContent(
-            hPad: m.hPad,
-            isWide: m.isWide,
-            child: Padding(
-              padding: const EdgeInsets.symmetric(vertical: 20),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  const SizedBox(height: 8),
-                  Text(
-                    title,
-                    textAlign: TextAlign.center,
-                    style: textTheme.headlineLarge?.copyWith(
-                      fontSize: m.headlineSize,
-                    ),
+        const SizedBox(height: 28),
+        Flexible(
+          child: SingleChildScrollView(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Text(
+                  slide.title,
+                  textAlign: TextAlign.center,
+                  style: theme.textTheme.headlineLarge?.copyWith(
+                    fontSize:
+                        (theme.textTheme.headlineLarge?.fontSize ?? 28) *
+                        metrics.fontScale,
                   ),
+                ),
+                if (slide.subtitle.isNotEmpty) ...[
                   const SizedBox(height: 4),
                   Text(
-                    subtitle,
+                    slide.subtitle,
                     textAlign: TextAlign.center,
-                    style: textTheme.headlineLarge?.copyWith(
+                    style: theme.textTheme.headlineLarge?.copyWith(
                       color: _kPrimary,
-                      fontSize: m.headlineSize - 2,
+                      fontSize:
+                          (theme.textTheme.headlineLarge?.fontSize ?? 28) *
+                          metrics.fontScale,
                     ),
                   ),
-                  const SizedBox(height: 14),
-                  Text(
-                    body,
-                    textAlign: TextAlign.center,
-                    style: textTheme.bodyLarge?.copyWith(
-                      color: _kBodyGray,
-                      height: 1.5,
-                      fontSize: m.isShort ? 14 : 16,
-                    ),
-                  ),
-                  const Spacer(),
-                  _SlideDots(
-                    active: activeDot,
-                    color: lightBackground ? _kPrimary : _kActiveDot,
-                  ),
-                  const SizedBox(height: 20),
-                  _PillButton(label: 'Next', onPressed: onNext),
                 ],
-              ),
+                const SizedBox(height: 14),
+                Text(
+                  slide.body,
+                  textAlign: TextAlign.center,
+                  style: theme.textTheme.bodyLarge?.copyWith(
+                    color: _kBodyGray,
+                    height: 1.5,
+                    fontSize:
+                        (theme.textTheme.bodyLarge?.fontSize ?? 16) *
+                        metrics.fontScale,
+                  ),
+                ),
+              ],
             ),
           ),
         ),
@@ -319,281 +307,78 @@ class _IllustrationSlide extends StatelessWidget {
   }
 }
 
-/// Slide 1 — Welcome (design/onboarding/screen1.png) -------------------------
-class _WelcomeSlide extends StatelessWidget {
-  const _WelcomeSlide({required this.activeDot, required this.onNext});
-
-  final int activeDot;
-  final VoidCallback onNext;
-
-  @override
-  Widget build(BuildContext context) {
-    return _IllustrationSlide(
-      asset: 'assets/images/onboarding/illustration_1.png',
-      title: 'Welcome to',
-      subtitle: 'WMS Software',
-      body: 'A modern waste management system that keeps '
-          'your city clean and green.',
-      activeDot: activeDot,
-      onNext: onNext,
-    );
-  }
-}
-
-/// Slide 2 — Promise (design/onboarding/screen2.png) -------------------------
-class _PromiseSlide extends StatelessWidget {
-  const _PromiseSlide({required this.activeDot, required this.onNext});
-
-  final int activeDot;
-  final VoidCallback onNext;
-
-  @override
-  Widget build(BuildContext context) {
-    return _IllustrationSlide(
-      asset: 'assets/images/onboarding/illustration_2.png',
-      title: 'Our Goal',
-      subtitle: 'A Cleaner Environment',
-      body: 'Report waste issues, schedule pickups and track '
-          'collection — all in real time.',
-      activeDot: activeDot,
-      onNext: onNext,
-      lightBackground: true,
-    );
-  }
-}
-
-/// Slide 3 — Services (design/onboarding/screen3.png) ------------------------
-class _ServicesSlide extends StatelessWidget {
-  const _ServicesSlide({required this.activeDot, required this.onNext});
-
-  final int activeDot;
-  final VoidCallback onNext;
-
-  @override
-  Widget build(BuildContext context) {
-    return _IllustrationSlide(
-      asset: 'assets/images/onboarding/illustration_3.png',
-      title: 'All Services In',
-      subtitle: 'One Place',
-      body: 'Report waste, book doorstep pickups and follow your '
-          'collection — everything in one app.',
-      activeDot: activeDot,
-      onNext: onNext,
-    );
-  }
-}
-
-/// Slide 4 — Appearance picker (design/onboarding/screen4.png) ---------------
-class _AppearanceSlide extends StatefulWidget {
-  const _AppearanceSlide({required this.activeDot, required this.onNext});
-
-  final int activeDot;
-  final VoidCallback onNext;
-
-  @override
-  State<_AppearanceSlide> createState() => _AppearanceSlideState();
-}
-
-class _AppearanceSlideState extends State<_AppearanceSlide> {
-  int _selected = 0;
-
-  static const _options = [
-    (icon: Icons.light_mode_outlined, title: 'Light', subtitle: 'Bright and clean, ideal for daytime'),
-    (icon: Icons.dark_mode_outlined, title: 'Dark', subtitle: 'Easy on the eyes, made for night'),
-    (icon: Icons.brightness_auto_outlined, title: 'System', subtitle: 'Matches your device automatically'),
-  ];
-
-  @override
-  Widget build(BuildContext context) {
-    final m = _Metrics.of(context);
-    final textTheme = Theme.of(context).textTheme;
-
-    return _ScrollableContent(
-      hPad: m.hPad,
-      isWide: m.isWide,
-      child: Padding(
-        padding: const EdgeInsets.symmetric(vertical: 20),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            const Spacer(flex: 1),
-            Text(
-              'Choose Your',
-              textAlign: TextAlign.center,
-              style: textTheme.headlineLarge?.copyWith(
-                fontSize: m.headlineSize,
-              ),
-            ),
-            Text(
-              'Appearance',
-              textAlign: TextAlign.center,
-              style: textTheme.headlineLarge?.copyWith(
-                color: _kPrimary,
-                fontSize: m.headlineSize,
-              ),
-            ),
-            const SizedBox(height: 12),
-            Text(
-              'Pick a look for the app — you can always switch it '
-              'later in Settings.',
-              textAlign: TextAlign.center,
-              style: textTheme.bodyLarge?.copyWith(
-                color: _kBodyGray,
-                height: 1.5,
-                fontSize: m.isShort ? 14 : 16,
-              ),
-            ),
-            const SizedBox(height: 28),
-            for (var i = 0; i < _options.length; i++) ...[
-              _AppearanceCard(
-                icon: _options[i].icon,
-                title: _options[i].title,
-                subtitle: _options[i].subtitle,
-                selected: _selected == i,
-                onTap: () => setState(() => _selected = i),
-              ),
-              const SizedBox(height: 12),
-            ],
-            const Spacer(flex: 2),
-            _SlideDots(active: widget.activeDot),
-            const SizedBox(height: 20),
-            _PillButton(label: 'Next', onPressed: widget.onNext),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-class _AppearanceCard extends StatelessWidget {
-  const _AppearanceCard({
-    required this.icon,
-    required this.title,
-    required this.subtitle,
-    required this.selected,
-    required this.onTap,
+/// Fixed bottom chrome: dots (consistent count, active highlighted & wider)
+/// plus the primary action — "Next" on content slides, Login/Register on the
+/// last one. The back control keeps the row layout stable on every slide.
+class _BottomBar extends StatelessWidget {
+  const _BottomBar({
+    required this.slideCount,
+    required this.active,
+    required this.isLast,
+    required this.canGoBack,
+    required this.onDotTap,
+    required this.onNext,
+    required this.onBack,
   });
 
-  final IconData icon;
-  final String title;
-  final String subtitle;
-  final bool selected;
-  final VoidCallback onTap;
+  final int slideCount;
+  final int active;
+  final bool isLast;
+  final bool canGoBack;
+  final ValueChanged<int> onDotTap;
+  final VoidCallback onNext;
+  final VoidCallback onBack;
 
   @override
   Widget build(BuildContext context) {
-    return AnimatedContainer(
-      duration: const Duration(milliseconds: 200),
-      curve: Curves.easeOut,
-      decoration: BoxDecoration(
-        color: selected ? _kCardSelected : _kCardBg,
-        borderRadius: BorderRadius.circular(18),
-        border: Border.all(
-          color: selected ? _kPrimary : Colors.transparent,
-          width: 2,
-        ),
-      ),
-      child: Material(
-        color: Colors.transparent,
-        child: InkWell(
-          onTap: onTap,
-          borderRadius: BorderRadius.circular(18),
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 14),
-            child: Row(
-              children: [
-                Icon(icon, color: selected ? _kPrimary : _kBodyGray),
-                const SizedBox(width: 16),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(title,
-                          style: Theme.of(context).textTheme.titleMedium),
-                      const SizedBox(height: 2),
-                      Text(
-                        subtitle,
-                        style: Theme.of(context)
-                            .textTheme
-                            .bodySmall
-                            ?.copyWith(color: _kBodyGray),
-                      ),
-                    ],
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(24, 8, 24, 24),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              for (var i = 0; i < slideCount; i++)
+                GestureDetector(
+                  onTap: () => onDotTap(i),
+                  child: AnimatedContainer(
+                    duration: const Duration(milliseconds: 250),
+                    curve: Curves.easeOut,
+                    margin: const EdgeInsets.symmetric(horizontal: 4),
+                    width: i == active ? 24 : 8,
+                    height: 8,
+                    decoration: BoxDecoration(
+                      color: i == active ? _kActiveDot : _kInactiveDot,
+                      borderRadius: BorderRadius.circular(4),
+                    ),
                   ),
                 ),
-                if (selected)
-                  const Icon(Icons.check_circle, color: _kPrimary, size: 22),
-              ],
-            ),
+            ],
           ),
-        ),
-      ),
-    );
-  }
-}
-
-/// Slide 5 — Hero with Login/Register (design/onboarding/screen5.png) --------
-class _HeroSlide extends StatelessWidget {
-  const _HeroSlide({required this.activeDot});
-
-  final int activeDot;
-
-  @override
-  Widget build(BuildContext context) {
-    final m = _Metrics.of(context);
-    final textTheme = Theme.of(context).textTheme;
-    final illustrationHeight = m.illustrationHeight(0.40, min: 150, max: 320);
-
-    return _ScrollableContent(
-      hPad: m.hPad,
-      isWide: m.isWide,
-      child: Padding(
-        padding: const EdgeInsets.symmetric(vertical: 16),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            const SizedBox(height: 12),
-            Text(
-              'Waste Management System',
-              textAlign: TextAlign.center,
-              style: textTheme.titleMedium?.copyWith(
-                color: _kPrimary,
-                fontWeight: FontWeight.w700,
+          const SizedBox(height: 18),
+          Row(
+            children: [
+              // Back — hidden on the first slide, but the slot stays so the
+              // row layout is identical on every slide.
+              SizedBox(
+                width: 52,
+                height: 50,
+                child: canGoBack
+                    ? OutlinedButton(
+                        onPressed: onBack,
+                        style: OutlinedButton.styleFrom(
+                          padding: EdgeInsets.zero,
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(25),
+                          ),
+                        ),
+                        child: const Icon(Icons.arrow_back),
+                      )
+                    : null,
               ),
-            ),
-            SizedBox(
-              height: illustrationHeight,
-              child: Center(
-                child: Image.asset(
-                  'assets/images/onboarding/illustration_5.png',
-                  fit: BoxFit.contain,
-                ),
-              ),
-            ),
-            const SizedBox(height: 8),
-            Text(
-              'Smart. Simple. Sustainable.',
-              textAlign: TextAlign.center,
-              style: textTheme.headlineLarge?.copyWith(
-                fontSize: m.headlineSize,
-              ),
-            ),
-            const SizedBox(height: 10),
-            Text(
-              'Report waste, schedule pickups and track collection from '
-              'one place. Keep your city clean with just a few taps.',
-              textAlign: TextAlign.center,
-              style: textTheme.bodyLarge?.copyWith(
-                color: _kBodyGray,
-                height: 1.5,
-                fontSize: m.isShort ? 14 : 16,
-              ),
-            ),
-            const SizedBox(height: 24),
-            _SlideDots(active: activeDot),
-            const SizedBox(height: 20),
-            Row(
-              children: [
+              const SizedBox(width: 8),
+              if (isLast) ...[
                 Expanded(
                   child: OutlinedButton(
                     onPressed: () => context.go('/login'),
@@ -607,7 +392,7 @@ class _HeroSlide extends StatelessWidget {
                     child: const Text('Login'),
                   ),
                 ),
-                const SizedBox(width: 16),
+                const SizedBox(width: 12),
                 Expanded(
                   child: ElevatedButton(
                     onPressed: () => context.go('/register'),
@@ -620,146 +405,30 @@ class _HeroSlide extends StatelessWidget {
                     child: const Text('Register'),
                   ),
                 ),
+              ] else ...[
+                const Spacer(),
+                ElevatedButton(
+                  onPressed: onNext,
+                  style: ElevatedButton.styleFrom(
+                    minimumSize: const Size(150, 50),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(25),
+                    ),
+                  ),
+                  child: const Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text('Next'),
+                      SizedBox(width: 6),
+                      Icon(Icons.arrow_forward, size: 20),
+                    ],
+                  ),
+                ),
               ],
-            ),
-            const SizedBox(height: 8),
-          ],
-        ),
+            ],
+          ),
+        ],
       ),
-    );
-  }
-}
-
-/// Slide 6 — Registration steps (design/onboarding/screen6.png) --------------
-class _RegistrationStepsSlide extends StatelessWidget {
-  const _RegistrationStepsSlide();
-
-  static const _steps = [
-    (title: 'Verify Phone Number', subtitle: 'Enter your phone number to verify your account'),
-    (title: 'OTP Verification', subtitle: 'Enter the OTP sent to your registered mobile number'),
-    (title: 'Enter PIN', subtitle: 'Create a secure 4-digit PIN for your account'),
-    (title: 'Confirm PIN', subtitle: 'Confirm your 4-digit PIN'),
-    (title: 'Registration Complete', subtitle: 'Your registration will be complete and you can start using your account'),
-  ];
-
-  @override
-  Widget build(BuildContext context) {
-    final m = _Metrics.of(context);
-    final textTheme = Theme.of(context).textTheme;
-    final headerHeight = m.illustrationHeight(0.26, min: 130, max: 220);
-
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        SizedBox(
-          height: headerHeight,
-          child: Container(
-            color: _kPrimary,
-            padding: EdgeInsets.symmetric(horizontal: m.hPad),
-            child: Column(
-              mainAxisAlignment: MainAxisAlignment.center,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  'Complete your Registration',
-                  style: textTheme.headlineLarge?.copyWith(
-                    color: Colors.white,
-                    fontSize: m.headlineSize - 2,
-                  ),
-                ),
-                const SizedBox(height: 8),
-                Text(
-                  'These are the steps you have to do',
-                  style: textTheme.bodyMedium?.copyWith(
-                    color: Colors.white70,
-                    fontSize: m.isShort ? 13 : 14,
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ),
-        Expanded(
-          child: ListView(
-            padding: EdgeInsets.symmetric(horizontal: m.hPad, vertical: 24),
-            children: [
-              for (var i = 0; i < _steps.length; i++) ...[
-                _StepTile(
-                  number: i + 1,
-                  title: _steps[i].title,
-                  subtitle: _steps[i].subtitle,
-                  completed: i < 3,
-                ),
-                if (i < _steps.length - 1) const SizedBox(height: 18),
-              ],
-              const SizedBox(height: 24),
-              _PillButton(
-                label: 'Get Started',
-                onPressed: () => context.go('/register'),
-              ),
-              const SizedBox(height: 8),
-            ],
-          ),
-        ),
-      ],
-    );
-  }
-}
-
-class _StepTile extends StatelessWidget {
-  const _StepTile({
-    required this.number,
-    required this.title,
-    required this.subtitle,
-    required this.completed,
-  });
-
-  final int number;
-  final String title;
-  final String subtitle;
-  final bool completed;
-
-  @override
-  Widget build(BuildContext context) {
-    return Row(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Container(
-          width: 36,
-          height: 36,
-          alignment: Alignment.center,
-          decoration: BoxDecoration(
-            color: completed ? _kPrimary : const Color(0xFFEDF0EF),
-            shape: BoxShape.circle,
-          ),
-          child: completed
-              ? const Icon(Icons.check, color: Colors.white, size: 20)
-              : Text(
-                  '$number',
-                  style: Theme.of(context)
-                      .textTheme
-                      .titleMedium
-                      ?.copyWith(color: _kBodyGray),
-                ),
-        ),
-        const SizedBox(width: 14),
-        Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(title, style: Theme.of(context).textTheme.titleMedium),
-              const SizedBox(height: 2),
-              Text(
-                subtitle,
-                style: Theme.of(context)
-                    .textTheme
-                    .bodySmall
-                    ?.copyWith(color: _kBodyGray, height: 1.4),
-              ),
-            ],
-          ),
-        ),
-      ],
     );
   }
 }
@@ -767,9 +436,6 @@ class _StepTile extends StatelessWidget {
 // Design palette -------------------------------------------------------------
 
 const Color _kPrimary = Color(0xFF00664F);
-const Color _kLightMint = Color(0xFFF3F8F7);
 const Color _kActiveDot = Color(0xFF2EA889);
 const Color _kInactiveDot = Color(0xFFD9D9D9);
 const Color _kBodyGray = Color(0xFF5E6263);
-const Color _kCardBg = Color(0xFFF6F9F8);
-const Color _kCardSelected = Color(0xFFE7F1FC);
